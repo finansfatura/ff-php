@@ -5,6 +5,7 @@ declare(strict_types=1);
 require __DIR__ . '/bootstrap.php';
 
 use Finansfatura\Client;
+use Finansfatura\ConflictException;
 use Finansfatura\InsufficientCreditsException;
 use Finansfatura\OAuth;
 use Finansfatura\RateLimitException;
@@ -135,6 +136,32 @@ try {
     $ff->createOrder(ffOrder());
 } catch (ValidationException $e) {
     ok(!$e->retryable, '400 is not retryable');
+}
+
+// 409 "in progress" (same order sent twice at once) is retryable, other 409s are not
+$calls = [];
+$ff = new Client(['apiKey' => 'k', 'transport' => fakeTransport(409, ['message' => 'ERROR_IMPORT_IN_PROGRESS', 'status_code' => 409], $calls)]);
+throwsMatching(fn() => $ff->createOrder(ffOrder()), ConflictException::class, '409 maps to ConflictException');
+try {
+    $ff->createOrder(ffOrder());
+} catch (ConflictException $e) {
+    ok($e->inProgress(), 'import in progress is recognised');
+    ok($e->retryable, 'import in progress is retryable');
+    eq($e->errorCode, 'ERROR_IMPORT_IN_PROGRESS', 'error code read from body');
+}
+$calls = [];
+$ff = new Client(['apiKey' => 'k', 'transport' => fakeTransport(409, ['message' => 'ERROR_ISSUANCE_IN_PROGRESS'], $calls)]);
+try {
+    $ff->issueInvoice(['document_type' => 'EARSIV'], 'order-9');
+} catch (ConflictException $e) {
+    ok($e->inProgress() && $e->retryable, 'issuance in progress is retryable');
+}
+$calls = [];
+$ff = new Client(['apiKey' => 'k', 'transport' => fakeTransport(409, ['message' => 'ERROR_TRANSACTION_ALREADY_INVOICED'], $calls)]);
+try {
+    $ff->issueInvoice(['document_type' => 'EARSIV'], 'order-10');
+} catch (ConflictException $e) {
+    ok(!$e->inProgress() && !$e->retryable, 'already invoiced is not retryable');
 }
 
 // --- OAuth ------------------------------------------------------------------

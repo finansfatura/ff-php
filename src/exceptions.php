@@ -57,6 +57,42 @@ class ScopeException extends FinansfaturaException {}
  */
 class OnboardingRequiredException extends FinansfaturaException {}
 
+/**
+ * 409 — conflict. `$errorCode` is the API's code (the body's `message`).
+ *
+ * `ERROR_IMPORT_IN_PROGRESS` / `ERROR_ISSUANCE_IN_PROGRESS` are NOT failures:
+ * the same order (or document) is being created by another request right now —
+ * it was sent twice at once. The other request creates it; retrying shortly
+ * returns the existing one (`already_imported: true`). So these are
+ * `retryable`, and `inProgress()` is true. Do not mark the order as failed.
+ *
+ * Any other 409 (e.g. `ERROR_TRANSACTION_ALREADY_INVOICED`) needs a decision,
+ * not a retry.
+ */
+class ConflictException extends FinansfaturaException
+{
+    public const IN_PROGRESS_CODES = ['ERROR_IMPORT_IN_PROGRESS', 'ERROR_ISSUANCE_IN_PROGRESS'];
+
+    public string $errorCode = '';
+
+    /** @param mixed $body */
+    public function __construct(int $status, $body, ?string $message = null)
+    {
+        parent::__construct($status, $body, $message);
+        if (is_array($body)) {
+            $code = $body['message'] ?? $body['code'] ?? '';
+            $this->errorCode = is_string($code) ? $code : '';
+        }
+        $this->retryable = $this->inProgress();
+    }
+
+    /** Another request is creating the same thing right now; retry shortly. */
+    public function inProgress(): bool
+    {
+        return in_array($this->errorCode, self::IN_PROGRESS_CODES, true);
+    }
+}
+
 /** 429 — too many requests. Back off and retry. */
 class RateLimitException extends FinansfaturaException
 {
@@ -82,6 +118,7 @@ function errorFromResponse(int $status, $body): FinansfaturaException
         case 401: return new AuthException($status, $body);
         case 402: return new InsufficientCreditsException($status, $body);
         case 403: return new ScopeException($status, $body);
+        case 409: return new ConflictException($status, $body);
         case 412: return new OnboardingRequiredException($status, $body);
         case 429: return new RateLimitException($status, $body);
         default:

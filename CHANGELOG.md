@@ -2,6 +2,21 @@
 
 Notable changes per release. Versions follow [semver](https://semver.org).
 
+## [3.3.0] — 2026-12-06
+
+### Added
+
+- `ConflictException` for HTTP 409, with `->errorCode` (the body's `message`)
+  and `inProgress()`. The API now answers a second, simultaneous send of the
+  same order with `409 ERROR_IMPORT_IN_PROGRESS` instead of creating a duplicate
+  sale (and `409 ERROR_ISSUANCE_IN_PROGRESS` for a document). That is not a
+  failure: the first request creates it and a retry returns it
+  (`already_imported: true`). These two codes are `retryable`; previously every
+  409 was a plain, non-retryable `FinansfaturaException`, so integrations marked
+  such orders as failed. Other 409s (e.g. `ERROR_TRANSACTION_ALREADY_INVOICED`)
+  stay non-retryable. `ConflictException` extends `FinansfaturaException`, so
+  existing `catch` blocks keep working.
+
 ## [3.2.0] — 2026-10-04
 
 Everything a document needs beyond "TRY, 20% VAT, attached to a sale". Each of
