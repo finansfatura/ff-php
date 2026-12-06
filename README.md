@@ -354,6 +354,7 @@ Failed calls throw a typed exception carrying `->status`, `->body` and
 | `AuthException` | 401 | key/token missing, invalid, revoked or expired | ❌ |
 | `InsufficientCreditsException` | 402 | not enough credits (kontör) | ❌ |
 | `ScopeException` | 403 | missing scope, or endpoint closed to API keys | ❌ |
+| `ConflictException` | 409 | `inProgress()`: the same order/document is being created by another request right now — retry shortly, you get the existing one. Otherwise (`->errorCode`, e.g. `ERROR_TRANSACTION_ALREADY_INVOICED`) a decision, not a retry | ✅ only if `inProgress()` |
 | `OnboardingRequiredException` | 412 | the taxpayer's e-invoice setup is unfinished | ❌ |
 | `RateLimitException` | 429 | too many requests | ✅ |
 | `ProviderException` | 5xx | transient upstream / provider unreachable | ✅ |
